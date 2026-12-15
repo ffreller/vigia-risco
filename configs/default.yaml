@@ -1,0 +1,91 @@
+project:
+  name: vigia-risco
+  seed: 42
+  chip_extent_meters: 1280.0
+  upslope_buffer_meters: 100.0
+  low_res_gsd_meters: 10.0     # 128 x 128 px
+  high_res_gsd_meters: 2.5     # 512 x 512 px (exact 4x integer ratio)
+
+endpoints:
+  sgb_risco_featureserver: "https://geoportal.sgb.gov.br/server/rest/services/gestaoterritorial/risco/FeatureServer/0"
+  sgb_susceptibility_base: "https://geoportal.sgb.gov.br/server/rest/services/gestaoterritorial"
+  inpe_bdc_stac: "https://data.inpe.br/bdc/stac/v1"
+  earth_search_stac: "https://earth-search.aws.element84.com/v1"
+  planetary_computer_stac: "https://planetarycomputer.microsoft.com/api/stac/v1"
+
+collections:
+  inpe_cbers4a_wpm: "CB4A-WPM-L4-DN-1"
+  inpe_cbers4a_rgb_fused: "CB4A-WPM-PCA-FUSED-1"
+  inpe_s2_l2a: "S2_L2A-1"
+  inpe_s2_cube_16d: "S2-16D-2"
+  inpe_s1_rtc: "sentinel-1-rtc-1"
+  earth_search_s2: "sentinel-2-c1-l2a"
+  earth_search_dem: "cop-dem-glo-30"
+
+regions:
+  PE_RECIFE:
+    uf: "PE"
+    municipalities: ["Recife", "Jaboatão dos Guararapes", "Olinda", "Camaragibe", "Paulista"]
+    dry_months: [9, 10, 11, 12, 1]
+    wet_months: [4, 5, 6, 7]
+  RJ_SERRANA:
+    uf: "RJ"
+    municipalities: ["Petrópolis", "Teresópolis", "Nova Friburgo", "Angra dos Reis", "Niterói"]
+    dry_months: [6, 7, 8, 9]
+    wet_months: [11, 12, 1, 2, 3]
+  SP_METRO_LITORAL:
+    uf: "SP"
+    municipalities: ["São Paulo", "São Sebastião", "Guarujá", "Franco da Rocha", "Mauá", "São Bernardo do Campo"]
+    dry_months: [6, 7, 8, 9]
+    wet_months: [11, 12, 1, 2, 3]
+  MG_RMBH:
+    uf: "MG"
+    municipalities: ["Belo Horizonte", "Ibirité", "Contagem", "Sabará", "Ribeirão das Neves", "Nova Lima"]
+    dry_months: [5, 6, 7, 8, 9]
+    wet_months: [11, 12, 1, 2, 3]
+
+taxonomy:
+  num_classes: 4
+  classes:
+    0: "Stable / Background"
+    1: "New Built-Up / Roof Encroachment (+Edificacao)"
+    2: "Vegetation Suppression & Slope Cut (+Corte / Solo Exposto)"
+    3: "Active Geomorphic / Hydrological Scar (+Cicatriz / Alagamento)"
+
+model:
+  name: "vigia_net"
+  backbone: "sam2_hiera_small"
+  timm_fallback_backbone: "sam2_hiera_small.fb_r896_2pt1"
+  s2_in_channels: 14          # 10 SR bands + NDVI, NDBI, BSI, NDWI
+  cbers_in_channels: 4        # Pan-sharpened B, G, R, NIR @ 2.5m
+  s1_in_channels: 3           # Gamma0_VV, Gamma0_VH, log(VV/VH)
+  gate_meta_channels: 5       # cloud_prob, layover_mask, cos(inc_angle), sin(slope), norm_twi
+  lora_rank: 16
+  lora_alpha: 32.0
+  lora_dropout: 0.05
+  decoder_channels: 128
+  cbers_modality_dropout_t2: 0.4
+  cbers_modality_dropout_t1: 0.2
+
+training:
+  precision: "bf16"
+  batch_size: 8
+  grad_accum_steps: 2
+  lr: 3.0e-4
+  backbone_lora_lr: 1.5e-4
+  weight_decay: 0.01
+  silver_warmup_epochs: 15
+  gold_finetune_epochs: 45
+  loss_weights:
+    binary_bce_dice: 1.0
+    semantic_focal_lovasz: 1.5
+    boundary_sobel: 0.5
+    cbers_edge_distill: 0.4
+
+iapv:
+  r4_risk_multiplier: 1.35
+  r3_risk_multiplier: 1.00
+  alpha_built: 3.2
+  alpha_upslope_cut: 3.8
+  alpha_scar: 4.5
+  staleness_beta: 0.35

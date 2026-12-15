@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+dist/
+build/
+outputs/
+*.npz
+*.tar
+*.onnx
+*.pt
+*.pth
+*.gpkg
+.DS_Store
+.ipynb_checkpoints/

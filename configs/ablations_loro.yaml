@@ -1,0 +1,88 @@
+# Experimental matrix for Research Paper Ablations & Leave-One-Region-Out (LORO)
+experiments:
+  B0_spectral_rf:
+    type: "spectral_rf"
+    use_s1: false
+    use_cbers: false
+    description: "Pixel/object spectral-index differencing (dNDVI, dNDBI, dBSI + DEM Slope) + Random Forest"
+
+  B1_siamese_segformer_b2:
+    type: "siamese_segformer"
+    backbone: "mit_b2"
+    s2_in_channels: 14
+    use_s1: false
+    use_cbers: false
+    description: "Siamese Bi-Temporal SegFormer-B2 multispectral baseline"
+
+  B2_clay_bitemporal:
+    type: "siamese_vit_eo"
+    backbone: "vit_small_patch16_224"
+    s2_in_channels: 14
+    use_s1: true
+    use_tl_cmg: false
+    use_cbers: false
+    description: "Wavelength-adapted 26M ViT EO foundation baseline + UPerNet change head"
+
+  A1_sam2_lora_rgb:
+    type: "vigia_net"
+    s2_rgb_only: true
+    use_sima: false
+    use_s1: false
+    use_tl_cmg: false
+    use_cbers: false
+    use_distill: false
+    description: "SAM 2.1 Hiera-Small + Rank-16 LoRA on 3-band RGB only"
+
+  A2_sam2_lora_sima14:
+    type: "vigia_net"
+    s2_rgb_only: false
+    use_sima: true
+    use_s1: false
+    use_tl_cmg: false
+    use_cbers: false
+    use_distill: false
+    description: "+ SIMA 14-channel Sentinel-2 multispectral & index adapter"
+
+  A3a_naive_sar_concat:
+    type: "vigia_net"
+    s2_rgb_only: false
+    use_sima: true
+    use_s1: true
+    use_tl_cmg: false
+    use_cbers: false
+    use_distill: false
+    description: "+ Naive Sentinel-1 RTC concatenation without terrain/layover gating"
+
+  A3b_tl_cmg_gated_sar:
+    type: "vigia_net"
+    s2_rgb_only: false
+    use_sima: true
+    use_s1: true
+    use_tl_cmg: true
+    use_cbers: false
+    use_distill: false
+    description: "+ TL-CMG Physics-informed Terrain & Layover SAR Gate"
+
+  A4_vigia_net_full:
+    type: "vigia_net"
+    s2_rgb_only: false
+    use_sima: true
+    use_s1: true
+    use_tl_cmg: true
+    use_cbers: true
+    use_distill: true
+    description: "Full VigIA-Net (+ CBERS-4A 2.5m Dual-Res Fusion & Privileged Edge Teacher)"
+
+loro_folds:
+  fold_PE:
+    train_regions: ["RJ_SERRANA", "SP_METRO_LITORAL", "MG_RMBH"]
+    test_region: "PE_RECIFE"
+  fold_RJ:
+    train_regions: ["PE_RECIFE", "SP_METRO_LITORAL", "MG_RMBH"]
+    test_region: "RJ_SERRANA"
+  fold_SP:
+    train_regions: ["PE_RECIFE", "RJ_SERRANA", "MG_RMBH"]
+    test_region: "SP_METRO_LITORAL"
+  fold_MG:
+    train_regions: ["PE_RECIFE", "RJ_SERRANA", "SP_METRO_LITORAL"]
+    test_region: "MG_RMBH"
