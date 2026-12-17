@@ -1,0 +1,28 @@
+{
+  "with_cbers_t2": {
+    "fg_mIoU": 29.77,
+    "fg_mF1": 41.42,
+    "sub_hectare_recall_50_500m2": 25.59,
+    "boundary_F1_5m": 47.85,
+    "change_FDR": 21.39,
+    "class_1_IoU": 41.72,
+    "class_1_F1": 58.87,
+    "class_2_IoU": 0.86,
+    "class_2_F1": 1.71,
+    "class_3_IoU": 46.72,
+    "class_3_F1": 63.69
+  },
+  "without_cbers_t2_s2_s1_only": {
+    "fg_mIoU": 29.85,
+    "fg_mF1": 41.46,
+    "sub_hectare_recall_50_500m2": 25.12,
+    "boundary_F1_5m": 47.93,
+    "change_FDR": 20.7,
+    "class_1_IoU": 41.34,
+    "class_1_F1": 58.5,
+    "class_2_IoU": 0.77,
+    "class_2_F1": 1.53,
+    "class_3_IoU": 47.42,
+    "class_3_F1": 64.34
+  }
+}
