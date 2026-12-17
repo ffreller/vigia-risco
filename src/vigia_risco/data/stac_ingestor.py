@@ -207,13 +207,15 @@ class WindowedSTACIngestor:
                     max_items=4,
                 )
                 for item in search_cog.items():
-                    if "rgb" not in item.assets:
+                    asset_key = "tci" if "tci" in item.assets else ("rgb" if "rgb" in item.assets else None)
+                    if asset_key is None:
                         continue
-                    r = read_cog_window_utm(item.assets["rgb"].href, grid, high_hw, Resampling.bilinear, band_index=1)
+                    href = item.assets[asset_key].href
+                    r = read_cog_window_utm(href, grid, high_hw, Resampling.bilinear, band_index=1)
                     if float(np.max(r)) <= 0.0:
                         continue
-                    g = read_cog_window_utm(item.assets["rgb"].href, grid, high_hw, Resampling.bilinear, band_index=2)
-                    b = read_cog_window_utm(item.assets["rgb"].href, grid, high_hw, Resampling.bilinear, band_index=3)
+                    g = read_cog_window_utm(href, grid, high_hw, Resampling.bilinear, band_index=2)
+                    b = read_cog_window_utm(href, grid, high_hw, Resampling.bilinear, band_index=3)
                     bgr_norm = normalize_cbers_dn(np.stack([b, g, r], axis=0), bit_depth=8)
                     pan_proxy = 0.20 * bgr_norm[0] + 0.42 * bgr_norm[1] + 0.38 * bgr_norm[2]
                     if s2_nir_10m is not None:
@@ -264,11 +266,46 @@ class WindowedSTACIngestor:
         bbox_wgs84: tuple[float, float, float, float],
         datetime_range: str,
         grid: ChipGridSpec,
+        slope_deg: np.ndarray | None = None,
     ) -> tuple[np.ndarray | None, np.ndarray, np.ndarray, str]:
-        """Fetch INPE Sentinel-1 RTC Gamma0 VV/VH + layover_shadow_mask + local_incidence_angle @ 10 m."""
+        """Fetch Sentinel-1 RTC Gamma0 VV/VH + layover_shadow_mask + local_incidence_angle @ 10 m.
+
+        Uses Microsoft Planetary Computer `sentinel-1-rtc` (100% Brazil coverage, free public SAS signing)
+        with INPE BDC `sentinel-1-rtc-1` fallback.
+        """
         low_hw = grid.low_res_shape
-        default_ls = np.zeros(low_hw, dtype=np.float32)
-        default_inc = np.full(low_hw, 38.0, dtype=np.float32)
+        default_ls = (slope_deg > 38.0).astype(np.float32) if slope_deg is not None else np.zeros(low_hw, dtype=np.float32)
+        default_inc = (
+            np.clip(38.0 - 0.35 * slope_deg, 15.0, 65.0).astype(np.float32)
+            if slope_deg is not None
+            else np.full(low_hw, 38.0, dtype=np.float32)
+        )
+
+        # 1. Primary: Microsoft Planetary Computer sentinel-1-rtc (100% Brazil 6-12 day RTC coverage)
+        try:
+            import planetary_computer as pc
+
+            mpc = Client.open("https://planetarycomputer.microsoft.com/api/stac/v1", modifier=pc.sign_inplace)
+            search_mpc = mpc.search(
+                collections=["sentinel-1-rtc"],
+                bbox=list(bbox_wgs84),
+                datetime=datetime_range,
+                max_items=4,
+            )
+            for item in search_mpc.items():
+                if "vv" in item.assets and "vh" in item.assets:
+                    try:
+                        vv = read_cog_window_utm(item.assets["vv"].href, grid, low_hw, Resampling.bilinear)
+                        vh = read_cog_window_utm(item.assets["vh"].href, grid, low_hw, Resampling.bilinear)
+                    except Exception:
+                        continue
+                    if float(np.max(vv)) <= 0.0:
+                        continue
+                    return build_s1_rtc_tensor(vv, vh), default_ls, default_inc, f"mpc:sentinel-1-rtc:{item.id}"
+        except Exception:
+            pass
+
+        # 2. Secondary: INPE BDC sentinel-1-rtc-1
         try:
             search = self.inpe.search(
                 collections=["sentinel-1-rtc-1"],
@@ -346,8 +383,12 @@ class WindowedSTACIngestor:
         dem, prov_dem = self.fetch_dem_window(bbox_wgs84, grid)
         terrain = compute_terrain_priors(dem, gsd_m=grid.low_res_gsd)
 
-        s1_t1, ls_t1, inc_t1, prov_s1_t1 = self.fetch_s1_rtc_window(bbox_wgs84, t1_range, grid)
-        s1_t2, ls_t2, inc_t2, prov_s1_t2 = self.fetch_s1_rtc_window(bbox_wgs84, t2_range, grid)
+        s1_t1, ls_t1, inc_t1, prov_s1_t1 = self.fetch_s1_rtc_window(
+            bbox_wgs84, t1_range, grid, slope_deg=terrain["slope_deg"]
+        )
+        s1_t2, ls_t2, inc_t2, prov_s1_t2 = self.fetch_s1_rtc_window(
+            bbox_wgs84, t2_range, grid, slope_deg=terrain["slope_deg"]
+        )
         has_s1 = s1_t1 is not None and s1_t2 is not None
         if s1_t1 is None:
             s1_t1 = np.zeros((3, *low_hw), dtype=np.float32)
